@@ -10,6 +10,7 @@
     "Added 2026-11-25: 346330 and 346351 share one coordinate at the centre of באר שבע with no street (\"בכניסה הצפונית\", \"פארק אופיק\"). In a city that size a centre pin can be kilometres from the place, so both are left out.",
     "Added 2026-11-25 after review of the refreshed file: 345747 (address נתב\"ג לוד, pin in באר שבע, 76 km away) and 342784 (address רמות ירושלים, pin in north תל אביב, 46 km away) came back when same-name twins stopped being dropped; 345502 and 345653 share one coordinate in מגדל העמק but name two different industrial zones with no street.",
     "Added 2026-11-25: 346434 (רמי לוי, העמל 20) had the city \"ים\"; Nominatim puts the pin in the industrial area of כפר סבא.",
+    "Added 2026-11-30 (audit round 3, spatial): 13 excludes for pins that are not at their own address, each checked with a Nominatim reverse geocode of the pin - 342619 (address נווה יעקב, pin in קרית שמואל, 8 km away), 343678 (רמת גן, pin in חולון), 345809 (מבשרת ציון, pin in בית הכרם), 345646 (ישפרו סנטר מודיעין, pin in רעות), 345672 (איירפורט סיטי, pin on רחוב גולן in the city of לוד), 344846 and 342645 (קניון מלחה, pins in תלפיות, 3.5 km away), 343825 (רמת אפעל, pin in פתח תקווה), 345071 (ירקונים 53, pin 6 km from ירקונים 58), 347326 (ביג רגבה, pin in מפרץ חיפה, 19 km away), 344893 (טייבה, pin on the טירה branch of the same chain), 346694 (צ'ק פוסט חיפה, pin on the נשר branch), 347313 (צומת כח, pin in עמק יזרעאל beside 347314 צומת זרזיר).",
     "An id that MAI later fixes or removes can simply be deleted from this file."
   ],
   "overrides": {
@@ -250,6 +251,12 @@
     "347289": {
       "city": "אום אל פחם"
     },
+    "342619": {
+      "exclude": true
+    },
+    "342645": {
+      "exclude": true
+    },
     "342705": {
       "exclude": true
     },
@@ -301,6 +308,9 @@
     "343671": {
       "exclude": true
     },
+    "343678": {
+      "exclude": true
+    },
     "343679": {
       "exclude": true
     },
@@ -311,6 +321,9 @@
       "exclude": true
     },
     "343804": {
+      "exclude": true
+    },
+    "343825": {
       "exclude": true
     },
     "343852": {
@@ -355,7 +368,13 @@
     "344803": {
       "exclude": true
     },
+    "344846": {
+      "exclude": true
+    },
     "344862": {
+      "exclude": true
+    },
+    "344893": {
       "exclude": true
     },
     "344918": {
@@ -368,6 +387,9 @@
       "exclude": true
     },
     "345057": {
+      "exclude": true
+    },
+    "345071": {
       "exclude": true
     },
     "345186": {
@@ -418,7 +440,13 @@
     "345640": {
       "exclude": true
     },
+    "345646": {
+      "exclude": true
+    },
     "345653": {
+      "exclude": true
+    },
+    "345672": {
       "exclude": true
     },
     "345747": {
@@ -428,6 +456,9 @@
       "exclude": true
     },
     "345803": {
+      "exclude": true
+    },
+    "345809": {
       "exclude": true
     },
     "345838": {
@@ -484,6 +515,9 @@
     "346687": {
       "exclude": true
     },
+    "346694": {
+      "exclude": true
+    },
     "346710": {
       "exclude": true
     },
@@ -524,6 +558,12 @@
       "exclude": true
     },
     "347280": {
+      "exclude": true
+    },
+    "347313": {
+      "exclude": true
+    },
+    "347326": {
       "exclude": true
     }
   }
