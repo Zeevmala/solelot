@@ -183,7 +183,7 @@ check('plain load: no console errors, tiles load with crossorigin, MAI credit sh
     expect(credit.includes('נתונים: תאגיד מ.א.י|https://mai.org.il/'), 'no MAI credit link in the attribution: ' + credit.join(', '));
     expect(credit.some(c => c.startsWith('OpenStreetMap|')), 'no OpenStreetMap credit');
     expect(sources2.includes('server.arcgisonline.com'), 'the second basemap is not the satellite picture: ' + sources2.join(', '));
-    expect(creditText2.includes('Esri') && creditText2.includes('Vantor') && creditText2.includes('מ.א.י') && !creditText2.includes('OpenStreetMap'),
+    expect(['Esri', 'Vantor', 'HERE', 'Garmin', 'OpenStreetMap contributors', 'מ.א.י'].every(name => creditText2.includes(name)),
         'credit on the satellite picture: ' + creditText2);
     expect(title2 === 'החלף ל: בהיר' && title1 === 'החלף ל: לוויין', `button titles: "${title2}" on satellite, "${title1}" on light`);
 });
@@ -237,6 +237,38 @@ check('satellite at the deepest zoom, where zoom 19 does not exist: zoom 18 tile
     expect(problems.length === 0, 'problems: ' + problems.join(' ; '));
     expect(state.native === 18 && state.zooms.join() === '18' && state.count > 0, 'expected zoom 18 tiles only: ' + JSON.stringify(state));
     expect(state.placeholders === 0 && state.small === 0, 'grey or empty tiles shown: ' + JSON.stringify(state));
+});
+
+check('street names are drawn over the satellite picture from zoom 13, and never over the light map', async () => {
+    const { context, page, problems } = await openApp();
+    const labelTiles = () => page.evaluate(() => {
+        const tiles = [...document.querySelectorAll('img.leaflet-tile')].filter(i => i.src.includes('World_Transportation'));
+        return { count: tiles.length, loaded: tiles.filter(i => i.complete && i.naturalWidth > 0).length };
+    });
+    const at = async zoom => {
+        await page.evaluate(z => map.setView([32.0775, 34.7745], z, { animate: false }), zoom);
+        await mapSettled(page);
+        await page.waitForFunction(() => { const t = [...document.querySelectorAll('img.leaflet-tile')]; return t.length > 0 && t.every(i => i.complete); }, null, { timeout: 20000 });
+        return labelTiles();
+    };
+    const lightNear = await at(16);
+    await page.click('.basemap-toggle-btn');
+    const satNear = await at(16);
+    const satFar = await at(11);
+    const order = await page.evaluate(() => {
+        const z = name => Number(getComputedStyle([...document.querySelectorAll('.leaflet-tile-pane .leaflet-layer')]
+            .find(el => el.querySelector(`img[src*="${name}"]`) || el.dataset.name === name) || document.body).zIndex) || 0;
+        map.setView([32.0775, 34.7745], 16, { animate: false });
+        return new Promise(done => setTimeout(() => done({ names: z('World_Transportation'), picture: z('World_Imagery') }), 2500));
+    });
+    await page.click('.basemap-toggle-btn');
+    const lightAgain = await at(16);
+    await context.close();
+    expect(problems.length === 0, 'problems: ' + problems.join(' ; '));
+    expect(lightNear.count === 0 && lightAgain.count === 0, `street-name tiles on the light map: ${lightNear.count} before, ${lightAgain.count} after`);
+    expect(satNear.count > 0 && satNear.loaded === satNear.count, 'street-name tiles on the satellite picture at zoom 16: ' + JSON.stringify(satNear));
+    expect(satFar.count === 0, 'street-name tiles at zoom 11, where they only cost data: ' + JSON.stringify(satFar));
+    expect(order.names > order.picture, 'the names must be drawn above the picture: ' + JSON.stringify(order));
 });
 
 check('satellite picture that cannot be loaded: the map goes back to the light basemap and says so', async () => {

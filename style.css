@@ -376,7 +376,9 @@ body {
     font-variant-numeric: tabular-nums;
     font-weight: 400; /* IBM Plex Mono is loaded in one weight only */
     font-size: 13px;
-    box-shadow: var(--cw-shadow-1);
+    /* A white ring outside the green one, then a shadow: on a satellite picture
+       the green ring alone is lost against roofs and trees */
+    box-shadow: 0 0 0 2px var(--cw-data-casing), var(--cw-shadow-2);
 }
 
 /* Four-digit counts ("2,177") must fit inside the ring */
@@ -390,7 +392,11 @@ body {
 
 .battery-marker svg {
     display: block;
-    filter: drop-shadow(var(--cw-shadow-1));
+    overflow: visible; /* the white outline is drawn a little outside the pin's box */
+    /* drop-shadow() takes "x y blur colour" and nothing else. The shadow tokens
+       (--cw-shadow-1) carry a fourth length for box-shadow, which made the whole
+       line invalid: pins had no shadow at all. The colour is still a token. */
+    filter: drop-shadow(0 1px 2px color-mix(in srgb, var(--cw-neutral-950) 50%, transparent));
 }
 
 /* Pin colours. The SVGs in app.js use fill="currentColor", so the colour is set here:
@@ -405,7 +411,14 @@ body {
 .user-marker { color: var(--cw-accent); }
 
 .pin-casing { fill: var(--cw-data-casing); }
-.pin-casing-stroke { stroke: var(--cw-data-casing); }
+/* The white outline around a pin: 2px on screen. paint-order draws the outline
+   first, so the pin's own colour is not narrowed by it. On a satellite picture the
+   green pin against grey roofs measured 1.17:1; the outline is what separates it. */
+.pin-casing-stroke {
+    stroke: var(--cw-data-casing);
+    paint-order: stroke;
+}
+.battery-marker .pin-casing-stroke { stroke-width: 4.8; } /* in the pin's 36-wide drawing = 2px each side at 30px */
 
 /* GPS accuracy circle (Leaflet draws it as an SVG path) */
 .user-accuracy {

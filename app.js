@@ -403,7 +403,11 @@ const OSM_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright
 const ESRI_SERVICES = 'https://server.arcgisonline.com/ArcGIS/rest/services';
 const IMAGERY_TILE_URL = ESRI_SERVICES + '/World_Imagery/MapServer/tile/{z}/{y}/{x}'; // row before column
 const IMAGERY_TILEMAP_URL = ESRI_SERVICES + '/World_Imagery/MapServer/tilemap/19/';
-const IMAGERY_ATTRIBUTION = 'Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community';
+// A satellite picture has no street names. This second Esri layer draws roads and
+// their names (in Hebrew) on a see-through background, on top of the picture.
+const STREET_NAMES_TILE_URL = ESRI_SERVICES + '/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}';
+// One credit for both layers: the picture's sources, then the street names' sources
+const IMAGERY_ATTRIBUTION = 'Source: Esri, Vantor, Earthstar Geographics, HERE, Garmin, &copy; OpenStreetMap contributors, and the GIS User Community';
 // A 1x1 see-through picture, shown in place of a zoom 19 tile nobody has confirmed
 const EMPTY_TILE = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
 const LIGHT = 'בהיר';
@@ -438,6 +442,16 @@ const baseMaps = {
         attribution: IMAGERY_ATTRIBUTION
     })
 };
+
+// Shown together with the satellite picture, never with the light map (which has
+// its own names). Below zoom 13 the names are too small to read and would only
+// double the number of tiles, so the layer starts at 13.
+const streetNames = L.tileLayer(STREET_NAMES_TILE_URL, {
+    minZoom: 13,
+    maxZoom: 19,
+    zIndex: 2, // above the picture (tile layers are 1 by default)
+    crossOrigin: true
+});
 
 // Credit for the location data, shown next to the map credit
 map.attributionControl.addAttribution('<a href="https://mai.org.il" target="_blank" rel="noopener">נתונים: תאגיד מ.א.י</a>');
@@ -525,6 +539,8 @@ function showBasemap(name) {
     currentBasemapName = name;
     if (name === SATELLITE) { imageryLoaded = 0; imageryFailed = 0; }
     baseMaps[name].addTo(map);
+    if (name === SATELLITE) streetNames.addTo(map);
+    else map.removeLayer(streetNames);
     document.getElementById('map').classList.toggle('on-imagery', name === SATELLITE);
     if (basemapButton) basemapButton.title = 'החלף ל: ' + (name === LIGHT ? SATELLITE : LIGHT);
     updateImageryDetail();
