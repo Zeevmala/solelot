@@ -64,7 +64,7 @@ Build in this order, one at a time. `sw.js` `STATIC_CACHE` is bumped in every sl
 Must come first: imagery tiles are about ten times the size of street tiles.
 
 - The limit of 200 tiles is counted from the cache itself, not from a number kept in memory. The service worker is stopped and restarted by the browser, the number starts again from zero, and the audit found 383 tiles in a cache limited to 200.
-- Trim when the worker starts and after every 20 new tiles.
+- Trim on the first new tile after the worker starts and after every 20 new tiles.
 - Done when: a test fills the cache past the limit across a worker restart and the count ends at or under 200. `CLAUDE.md` says the same numbers as the code.
 
 ### S1 Satellite layer (web-app-lead) — `app.js`, `index.html`, `test.html`, `test-smoke.js`, then `sw.js`
@@ -108,6 +108,10 @@ Must come first: imagery tiles are about ten times the size of street tiles.
 
 Pins are accurate to a block, not a building: records of one address sit a median of 78 m apart, and 15% of points are placed at a locality, not a street. On a sharp picture a pin will often sit on the wrong roof. The picture helps a person recognise the area; it does not make the pin more exact.
 
-## Open question for the owner
+## S4 as built
 
-S4 (street names): build it or leave it out?
+Built 2026-12-02 on the orchestrator's recommendation; the owner may drop it. The names are not Hebrew only: Esri's tiles show Latin spellings beside the Hebrew ("Ben Ezra", "Arlosoroff"). That is the content of the tiles and cannot be changed from here.
+
+## Review (2026-12-02)
+
+A fresh reviewer found no P1. Fixed after it: the layer now goes back to zoom 18 before it asks the tile map, with a 5 second limit on the question (a lost answer left empty squares); the fallback to the light map counts per view, not once per switch; a "no" from the tile map is remembered; the wider outline no longer thins the user-location ring.

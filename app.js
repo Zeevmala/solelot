@@ -373,6 +373,20 @@ function imageryCovers(rect, answers) {
     return rect.right >= rect.left && rect.bottom >= rect.top;
 }
 
+// True if a tile map answer says that some tile of the box is not there
+function imageryMissing(rect, answers) {
+    return answers.some(a => {
+        if (!a || !a.location || !Array.isArray(a.data) || a.data.length !== a.location.width * a.location.height) return false;
+        const l = a.location;
+        for (let row = Math.max(rect.top, l.top); row <= Math.min(rect.bottom, l.top + l.height - 1); row++) {
+            for (let column = Math.max(rect.left, l.left); column <= Math.min(rect.right, l.left + l.width - 1); column++) {
+                if (a.data[(row - l.top) * l.width + (column - l.left)] !== 1) return true;
+            }
+        }
+        return false;
+    });
+}
+
 function rectInside(inner, outer) {
     return inner.left >= outer.left && inner.right <= outer.right && inner.top >= outer.top && inner.bottom <= outer.bottom;
 }
@@ -415,6 +429,9 @@ const SATELLITE = 'לוויין';
 
 // Boxes of zoom 19 tiles that the tile map has confirmed (see updateImageryDetail)
 const imageryConfirmed = [];
+// The tile map's latest answers, kept so a "no" is not asked for again
+const imageryAnswers = [];
+const IMAGERY_ANSWER_WAIT_MS = 5000;
 
 // The satellite layer never asks for a zoom 19 tile that is not confirmed. Without
 // this, panning out of a covered area would load the grey "no data" picture.
@@ -494,37 +511,49 @@ async function updateImageryDetail() {
         setImageryNativeZoom(19);
         return;
     }
+    // Not confirmed yet: show stretched zoom 18 while the question is out, so a slow
+    // or lost answer leaves a picture on the screen and not empty squares
+    setImageryNativeZoom(18);
+    if (imageryMissing(view, imageryAnswers)) return; // an earlier answer already said no
     // Ask for the view and half a screen around it, so a short pan needs no new question
     const around = rectOf(map.getBounds().pad(0.5));
     let answers;
     try {
         answers = await Promise.all(imageryBlocks(around).map(async block => {
-            const response = await fetch(`${IMAGERY_TILEMAP_URL}${block.top}/${block.left}/${block.width}/${block.height}`);
-            if (!response.ok) throw new Error('tile map answered ' + response.status);
-            return response.json();
+            const stop = new AbortController();
+            const timer = setTimeout(() => stop.abort(), IMAGERY_ANSWER_WAIT_MS);
+            try {
+                const response = await fetch(`${IMAGERY_TILEMAP_URL}${block.top}/${block.left}/${block.width}/${block.height}`, { signal: stop.signal });
+                if (!response.ok) throw new Error('tile map answered ' + response.status);
+                return await response.json();
+            } finally {
+                clearTimeout(timer);
+            }
         }));
     } catch (error) {
         answers = []; // no answer = not confirmed = zoom 18
     }
+    // Remember what was said, so the same place is not asked about on every small move
+    imageryAnswers.push(...answers);
+    if (imageryAnswers.length > 60) imageryAnswers.splice(0, imageryAnswers.length - 60);
     if (check !== imageryCheck) return;
     const confirmed = imageryCovers(around, answers) ? around : (imageryCovers(view, answers) ? view : null);
-    if (!confirmed) {
-        setImageryNativeZoom(18);
-        return;
-    }
+    if (!confirmed) return; // stays on zoom 18
     imageryConfirmed.push(confirmed);
     if (imageryConfirmed.length > 30) imageryConfirmed.shift();
-    // Redraw even if the layer is already on zoom 19: tiles outside the old
-    // confirmed boxes were drawn empty and must be asked for again
-    baseMaps[SATELLITE].options.maxNativeZoom = 19;
-    redrawImagery();
+    setImageryNativeZoom(19);
 }
 map.on('moveend', updateImageryDetail);
 
-// If the satellite picture does not arrive at all, go back to the light map
+// If a view of the satellite picture gets no tile at all, go back to the light map.
+// The counts start again every time the map starts to move, so this also catches
+// a connection that drops after the picture had been working.
 let imageryLoaded = 0;
 let imageryFailed = 0;
-baseMaps[SATELLITE].on('tileload', () => { imageryLoaded++; });
+map.on('movestart', () => { imageryLoaded = 0; imageryFailed = 0; });
+baseMaps[SATELLITE].on('tileload', (event) => {
+    if (!event.tile.src.startsWith('data:')) imageryLoaded++; // an empty square is not a picture
+});
 baseMaps[SATELLITE].on('tileerror', () => {
     imageryFailed++;
     if (imageryLoaded === 0 && imageryFailed >= 4 && currentBasemapName === SATELLITE) {
@@ -537,11 +566,11 @@ let basemapButton = null;
 function showBasemap(name) {
     map.removeLayer(baseMaps[currentBasemapName]);
     currentBasemapName = name;
-    if (name === SATELLITE) { imageryLoaded = 0; imageryFailed = 0; }
+    imageryLoaded = 0;
+    imageryFailed = 0;
     baseMaps[name].addTo(map);
     if (name === SATELLITE) streetNames.addTo(map);
     else map.removeLayer(streetNames);
-    document.getElementById('map').classList.toggle('on-imagery', name === SATELLITE);
     if (basemapButton) basemapButton.title = 'החלף ל: ' + (name === LIGHT ? SATELLITE : LIGHT);
     updateImageryDetail();
 }
@@ -1497,7 +1526,9 @@ locateControl.onAdd = function() {
 
                 // "Nearest" means nearest of all points, so a search that is still
                 // in the box is cleared: its filter could hide the nearest point
-                if (currentSearch !== '' || currentCity) clearSearchBox();
+                // (the box is read too: text typed a moment ago is not in currentSearch yet)
+                const searchBox = document.getElementById('search-input');
+                if (currentSearch !== '' || currentCity || (searchBox && searchBox.value !== '')) clearSearchBox();
 
                 // Frame the user together with the nearest collection point
                 const nearest = findNearestLocation(lat, lng);

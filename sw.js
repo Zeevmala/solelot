@@ -1,5 +1,5 @@
 // Service Worker for Battery Recycling Map
-const STATIC_CACHE = 'static-v43';
+const STATIC_CACHE = 'static-v44';
 const TILES_CACHE = 'tiles-v2';
 // The tile cache never holds more than TILE_LIMIT tiles. The cache itself is
 // counted, not a number kept here: the browser stops and restarts this worker

@@ -256,8 +256,10 @@ check('street names are drawn over the satellite picture from zoom 13, and never
     const satNear = await at(16);
     const satFar = await at(11);
     const order = await page.evaluate(() => {
-        const z = name => Number(getComputedStyle([...document.querySelectorAll('.leaflet-tile-pane .leaflet-layer')]
-            .find(el => el.querySelector(`img[src*="${name}"]`) || el.dataset.name === name) || document.body).zIndex) || 0;
+        const z = name => { // -1 if the layer is not on the page, so a missing layer fails the check
+            const layer = [...document.querySelectorAll('.leaflet-tile-pane .leaflet-layer')].find(el => el.querySelector(`img[src*="${name}"]`));
+            return layer ? Number(getComputedStyle(layer).zIndex) || 0 : -1;
+        };
         map.setView([32.0775, 34.7745], 16, { animate: false });
         return new Promise(done => setTimeout(() => done({ names: z('World_Transportation'), picture: z('World_Imagery') }), 2500));
     });
@@ -268,7 +270,39 @@ check('street names are drawn over the satellite picture from zoom 13, and never
     expect(lightNear.count === 0 && lightAgain.count === 0, `street-name tiles on the light map: ${lightNear.count} before, ${lightAgain.count} after`);
     expect(satNear.count > 0 && satNear.loaded === satNear.count, 'street-name tiles on the satellite picture at zoom 16: ' + JSON.stringify(satNear));
     expect(satFar.count === 0, 'street-name tiles at zoom 11, where they only cost data: ' + JSON.stringify(satFar));
-    expect(order.names > order.picture, 'the names must be drawn above the picture: ' + JSON.stringify(order));
+    expect(order.picture >= 0 && order.names > order.picture, 'the names must be drawn above the picture: ' + JSON.stringify(order));
+});
+
+check('satellite at zoom 19 when the tile map stops answering: stretched zoom 18 tiles, not empty squares', async () => {
+    const { context, page } = await openApp();
+    await page.click('.basemap-toggle-btn');
+    await page.evaluate(() => map.setView([32.0775, 34.7745], 19, { animate: false }));
+    await mapSettled(page);
+    await page.waitForFunction(() => baseMaps['לוויין'].options.maxNativeZoom === 19, null, { timeout: 15000 });
+    await context.route('**/tilemap/**', () => {}); // from now on the question is never answered
+    await page.evaluate(() => map.panBy([4000, 0], { animate: false }));
+    await mapSettled(page);
+    await page.waitForFunction(() => { const t = [...document.querySelectorAll('img.leaflet-tile')]; return t.length > 0 && t.every(i => i.complete); }, null, { timeout: 20000 });
+    const state = await page.evaluate(() => {
+        const every = [...document.querySelectorAll('img.leaflet-tile')].map(i => i.src);
+        const picture = every.filter(src => src.includes('World_Imagery'));
+        return { native: baseMaps['לוויין'].options.maxNativeZoom, empty: every.filter(src => src.startsWith('data:')).length,
+            zooms: [...new Set(picture.map(src => Number(src.split('/tile/')[1].split('/')[0])))], count: picture.length };
+    });
+    await context.close();
+    expect(state.native === 18 && state.zooms.join() === '18' && state.count > 0 && state.empty === 0, 'expected zoom 18 tiles and no empty squares: ' + JSON.stringify(state));
+});
+
+check('satellite picture that stops loading after it worked: the next view goes back to the light basemap', async () => {
+    const { context, page } = await openApp();
+    await page.click('.basemap-toggle-btn');
+    await page.waitForFunction(() => [...document.querySelectorAll('img.leaflet-tile')].some(i => i.src.includes('World_Imagery') && i.complete && i.naturalWidth > 0), null, { timeout: 20000 });
+    await context.route('**/World_Imagery/MapServer/tile/**', route => route.abort());
+    await page.evaluate(() => map.setView([31.25, 34.79], 15, { animate: false }));
+    await page.waitForTimeout(2000);
+    const state = await page.evaluate(() => ({ name: currentBasemapName, note: document.getElementById('notification').textContent }));
+    await context.close();
+    expect(state.name === 'בהיר' && state.note === 'צילום הלוויין לא זמין כרגע', 'still on the broken picture: ' + JSON.stringify(state));
 });
 
 check('satellite picture that cannot be loaded: the map goes back to the light basemap and says so', async () => {

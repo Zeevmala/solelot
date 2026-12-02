@@ -414,11 +414,11 @@ body {
 /* The white outline around a pin: 2px on screen. paint-order draws the outline
    first, so the pin's own colour is not narrowed by it. On a satellite picture the
    green pin against grey roofs measured 1.17:1; the outline is what separates it. */
-.pin-casing-stroke {
-    stroke: var(--cw-data-casing);
+.pin-casing-stroke { stroke: var(--cw-data-casing); }
+.battery-marker .pin-casing-stroke {
     paint-order: stroke;
-}
-.battery-marker .pin-casing-stroke { stroke-width: 4.8; } /* in the pin's 36-wide drawing = 2px each side at 30px */
+    stroke-width: 4.8;
+} /* in the pin's 36-wide drawing = 2px each side at 30px */
 
 /* GPS accuracy circle (Leaflet draws it as an SVG path) */
 .user-accuracy {
