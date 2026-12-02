@@ -509,6 +509,30 @@ check('the service worker registers, and an offline reload still shows the marke
     expect(worked && count > 1000, `offline reload: page loaded ${worked}, ${count} markers`);
 });
 
+check('the tile cache stays at or under 200 tiles, also when tiles are left from an earlier worker', async () => {
+    const { context, page } = await openWithServiceWorker();
+    try {
+        // 230 tiles "left over" from earlier visits: the worker that stored them is gone,
+        // and this worker has only its own short memory of what it stored.
+        await page.evaluate(async () => {
+            const cache = await caches.open('tiles-v2');
+            for (let i = 0; i < 230; i++) {
+                await cache.put('https://tile.openstreetmap.org/0/0/left-over-' + i + '.png', new Response('x', { headers: { 'Content-Type': 'image/png' } }));
+            }
+        });
+        const tileCount = () => page.evaluate(async () => (await (await caches.open('tiles-v2')).keys()).length);
+        const before = await tileCount();
+        expect(before >= 230, 'the test could not fill the tile cache: ' + before);
+        await page.evaluate(() => map.setView([31.25, 34.79], 13, { animate: false })); // a few new tiles
+        await page.waitForFunction(() => { const t = [...document.querySelectorAll('img.leaflet-tile')]; return t.length > 0 && t.every(i => i.complete); }, null, { timeout: 20000 });
+        await page.waitForTimeout(1500); // the worker trims after it answers
+        const after = await tileCount();
+        expect(after <= 200, `tile cache holds ${after} tiles after new tiles arrived (was ${before}); the limit is 200`);
+    } finally {
+        await context.close();
+    }
+});
+
 check('a deploy with a missing precached file keeps the old service worker and its cache', async () => {
     const { context, page } = await openWithServiceWorker();
     try {

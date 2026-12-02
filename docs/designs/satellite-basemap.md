@@ -1,6 +1,6 @@
 # Satellite basemap
 
-Date: 2026-12-02. Source: audit round 3 (six read-only audits, 2026-11-30) and a probe of the imagery service at 157 points of `locations.json`. Status: proposed, waiting for the owner's approval. Nothing here is built yet.
+Date: 2026-12-02. Source: audit round 3 (six read-only audits, 2026-11-30) and a probe of the imagery service at 157 points of `locations.json`. Status: approved by the owner 2026-12-02.
 
 ## What the owner asked for
 

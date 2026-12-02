@@ -1,7 +1,13 @@
 // Service Worker for Battery Recycling Map
-const STATIC_CACHE = 'static-v40';
+const STATIC_CACHE = 'static-v41';
 const TILES_CACHE = 'tiles-v2';
-let tileCacheCount = 0;
+// The tile cache never holds more than TILE_LIMIT tiles. The cache itself is
+// counted, not a number kept here: the browser stops and restarts this worker
+// whenever it likes, and a number in memory starts again from zero each time
+// (the cache once reached 383 tiles that way).
+const TILE_LIMIT = 200;
+const TRIM_EVERY = 20;        // count the cache after this many new tiles
+let tilesSinceTrim = null;    // null = this run of the worker has not counted yet
 
 // Pre-computed 1×1 transparent PNG for tile fetch fallback.
 // This must be valid base64: atob() throws on a bad string, and an error while
@@ -139,14 +145,17 @@ async function handleTileRequest(request) {
 
             // Cache the tile (don't await to not block response)
             cache.put(request, responseToCache).then(() => {
-                tileCacheCount++;
-                // Clean up old tiles periodically (every 50 new tiles)
-                if (tileCacheCount % 50 === 0) {
-                    return limitCacheSize(TILES_CACHE, 200);
+                // Count on the first new tile after the worker starts, then every
+                // TRIM_EVERY tiles. Trimming to TILE_LIMIT - TRIM_EVERY leaves room
+                // for the tiles that arrive before the next count.
+                tilesSinceTrim = tilesSinceTrim === null ? TRIM_EVERY : tilesSinceTrim + 1;
+                if (tilesSinceTrim >= TRIM_EVERY) {
+                    tilesSinceTrim = 0;
+                    return limitCacheSize(TILES_CACHE, TILE_LIMIT - TRIM_EVERY);
                 }
             }).catch((err) => {
                 if (err.name === 'QuotaExceededError') {
-                    limitCacheSize(TILES_CACHE, 100).catch(() => {});
+                    limitCacheSize(TILES_CACHE, TILE_LIMIT / 2).catch(() => {});
                 }
             });
         }
