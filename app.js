@@ -322,6 +322,61 @@ if (typeof L === 'undefined' || typeof L.markerClusterGroup !== 'function') {
     throw new Error('Leaflet did not load');
 }
 
+// === SATELLITE PICTURE: WHERE IS ZOOM 19 REAL? ===
+// The picture service has zoom 19 in some places only. Where it has none it still
+// answers, with a grey "Map data not yet available" picture. Its "tile map" says
+// which tiles are real; these functions read it. They touch neither the map nor
+// the network, so test.html tests copies of them.
+
+// The zoom 19 tiles that cover a box of the map (column = x, row = y, both ends included)
+function imageryTileRect(west, south, east, north) {
+    const n = Math.pow(2, 19);
+    const column = lng => Math.floor((lng + 180) / 360 * n);
+    const row = lat => {
+        const r = lat * Math.PI / 180;
+        return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n);
+    };
+    return { left: column(west), top: row(north), right: column(east), bottom: row(south) };
+}
+
+// The tile map answers for one "bundle" of 128 x 128 tiles at a time and silently
+// cuts off whatever sticks out. So a box is split into one request per bundle.
+function imageryBlocks(rect) {
+    const blocks = [];
+    const nextEdge = value => (Math.floor(value / 128) + 1) * 128;
+    for (let top = rect.top; top <= rect.bottom; top = nextEdge(top)) {
+        const height = Math.min(rect.bottom + 1, nextEdge(top)) - top;
+        for (let left = rect.left; left <= rect.right; left = nextEdge(left)) {
+            const width = Math.min(rect.right + 1, nextEdge(left)) - left;
+            blocks.push({ left, top, width, height });
+        }
+    }
+    return blocks;
+}
+
+// True only if every tile of the box is marked 1 in one of the tile map answers.
+// An answer says which tiles it is about (location); a tile no answer speaks
+// about counts as missing, and so does a broken answer.
+function imageryCovers(rect, answers) {
+    const good = answers.filter(a => a && a.location && Array.isArray(a.data)
+        && a.data.length === a.location.width * a.location.height);
+    for (let row = rect.top; row <= rect.bottom; row++) {
+        for (let column = rect.left; column <= rect.right; column++) {
+            const there = good.some(a => {
+                const l = a.location;
+                return column >= l.left && column < l.left + l.width && row >= l.top && row < l.top + l.height
+                    && a.data[(row - l.top) * l.width + (column - l.left)] === 1;
+            });
+            if (!there) return false;
+        }
+    }
+    return rect.right >= rect.left && rect.bottom >= rect.top;
+}
+
+function rectInside(inner, outer) {
+    return inner.left >= outer.left && inner.right <= outer.right && inner.top >= outer.top && inner.bottom <= outer.bottom;
+}
+
 // === MAP INITIALIZATION ===
 // The box that frames the whole country, Metula to Eilat.
 // fitBounds picks the zoom for the screen size (a fixed zoom left Israel tiny on desktop).
@@ -339,24 +394,48 @@ map.fitBounds(ISRAEL_BOUNDS);
 // (bottom on phones) and used to cover the zoom / locate / basemap buttons.
 L.control.zoom({ position: 'topright', zoomInTitle: 'התקרב', zoomOutTitle: 'התרחק' }).addTo(map);
 
-// Define multiple basemap options
-// CARTO raster tiles now require an API key (keyless requests return
-// "API KEY REQUIRED" watermark tiles), so both styles use OpenStreetMap's
-// keyless tiles. The light style is the same tiles desaturated via CSS
-// (.basemap-light in style.css). maxZoom 19 = OSM's max native zoom.
+// Two basemaps, switched with the layers button:
+//   בהיר   OpenStreetMap tiles, greyed in CSS (.basemap-light). The default.
+//   לוויין  Esri World Imagery, a satellite picture.
+// CARTO's light tiles need an API key now, which is why the light map is greyed OSM.
 const OSM_TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const OSM_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
+const ESRI_SERVICES = 'https://server.arcgisonline.com/ArcGIS/rest/services';
+const IMAGERY_TILE_URL = ESRI_SERVICES + '/World_Imagery/MapServer/tile/{z}/{y}/{x}'; // row before column
+const IMAGERY_TILEMAP_URL = ESRI_SERVICES + '/World_Imagery/MapServer/tilemap/19/';
+const IMAGERY_ATTRIBUTION = 'Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community';
+// A 1x1 see-through picture, shown in place of a zoom 19 tile nobody has confirmed
+const EMPTY_TILE = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+const LIGHT = 'בהיר';
+const SATELLITE = 'לוויין';
+
+// Boxes of zoom 19 tiles that the tile map has confirmed (see updateImageryDetail)
+const imageryConfirmed = [];
+
+// The satellite layer never asks for a zoom 19 tile that is not confirmed. Without
+// this, panning out of a covered area would load the grey "no data" picture.
+const SatelliteLayer = L.TileLayer.extend({
+    getTileUrl: function(coords) {
+        if (coords.z > 18) {
+            const tile = { left: coords.x, right: coords.x, top: coords.y, bottom: coords.y };
+            if (coords.z > 19 || !imageryConfirmed.some(box => rectInside(tile, box))) return EMPTY_TILE;
+        }
+        return L.TileLayer.prototype.getTileUrl.call(this, coords);
+    }
+});
+
 const baseMaps = {
-    'רחובות': L.tileLayer(OSM_TILE_URL, {
-        maxZoom: 19,
+    [LIGHT]: L.tileLayer(OSM_TILE_URL, {
+        maxZoom: 19, // OSM's deepest real zoom
+        className: 'basemap-light',
         crossOrigin: true, // lets the service worker read and cache the tiles
         attribution: OSM_ATTRIBUTION
     }),
-    'בהיר': L.tileLayer(OSM_TILE_URL, {
+    [SATELLITE]: new SatelliteLayer(IMAGERY_TILE_URL, {
         maxZoom: 19,
-        className: 'basemap-light',
+        maxNativeZoom: 18, // raised to 19 only where the tile map confirms it
         crossOrigin: true,
-        attribution: OSM_ATTRIBUTION
+        attribution: IMAGERY_ATTRIBUTION
     })
 };
 
@@ -364,8 +443,92 @@ const baseMaps = {
 map.attributionControl.addAttribution('<a href="https://mai.org.il" target="_blank" rel="noopener">נתונים: תאגיד מ.א.י</a>');
 
 // Track current basemap
-let currentBasemapName = 'בהיר';
-baseMaps['בהיר'].addTo(map);
+let currentBasemapName = LIGHT;
+baseMaps[LIGHT].addTo(map);
+
+// Draw the satellite layer again from nothing. Not layer.redraw(): after a change
+// of maxNativeZoom, Leaflet 1.9.4's redraw() keeps the tile numbering of the old
+// zoom and asks for tiles of another place. Taking the layer off and on again
+// goes through the full set-up.
+function redrawImagery() {
+    const layer = baseMaps[SATELLITE];
+    if (!map.hasLayer(layer)) return;
+    map.removeLayer(layer);
+    map.addLayer(layer);
+}
+
+function setImageryNativeZoom(zoom) {
+    const layer = baseMaps[SATELLITE];
+    if (layer.options.maxNativeZoom === zoom) return;
+    layer.options.maxNativeZoom = zoom;
+    redrawImagery();
+}
+
+// Decides whether the satellite picture may use its zoom 19 tiles for this view.
+// Runs when the map comes to rest. Until the tile map has said yes for every tile
+// in view, the layer stays on zoom 18 and Leaflet stretches those tiles.
+let imageryCheck = 0;
+async function updateImageryDetail() {
+    const check = ++imageryCheck; // a newer call makes an older answer worthless
+    if (currentBasemapName !== SATELLITE || Math.round(map.getZoom()) < 19) {
+        setImageryNativeZoom(18);
+        return;
+    }
+    const rectOf = bounds => imageryTileRect(bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth());
+    const view = rectOf(map.getBounds());
+    if (imageryConfirmed.some(box => rectInside(view, box))) {
+        setImageryNativeZoom(19);
+        return;
+    }
+    // Ask for the view and half a screen around it, so a short pan needs no new question
+    const around = rectOf(map.getBounds().pad(0.5));
+    let answers;
+    try {
+        answers = await Promise.all(imageryBlocks(around).map(async block => {
+            const response = await fetch(`${IMAGERY_TILEMAP_URL}${block.top}/${block.left}/${block.width}/${block.height}`);
+            if (!response.ok) throw new Error('tile map answered ' + response.status);
+            return response.json();
+        }));
+    } catch (error) {
+        answers = []; // no answer = not confirmed = zoom 18
+    }
+    if (check !== imageryCheck) return;
+    const confirmed = imageryCovers(around, answers) ? around : (imageryCovers(view, answers) ? view : null);
+    if (!confirmed) {
+        setImageryNativeZoom(18);
+        return;
+    }
+    imageryConfirmed.push(confirmed);
+    if (imageryConfirmed.length > 30) imageryConfirmed.shift();
+    // Redraw even if the layer is already on zoom 19: tiles outside the old
+    // confirmed boxes were drawn empty and must be asked for again
+    baseMaps[SATELLITE].options.maxNativeZoom = 19;
+    redrawImagery();
+}
+map.on('moveend', updateImageryDetail);
+
+// If the satellite picture does not arrive at all, go back to the light map
+let imageryLoaded = 0;
+let imageryFailed = 0;
+baseMaps[SATELLITE].on('tileload', () => { imageryLoaded++; });
+baseMaps[SATELLITE].on('tileerror', () => {
+    imageryFailed++;
+    if (imageryLoaded === 0 && imageryFailed >= 4 && currentBasemapName === SATELLITE) {
+        showBasemap(LIGHT);
+        showNotification('צילום הלוויין לא זמין כרגע', 4000);
+    }
+});
+
+let basemapButton = null;
+function showBasemap(name) {
+    map.removeLayer(baseMaps[currentBasemapName]);
+    currentBasemapName = name;
+    if (name === SATELLITE) { imageryLoaded = 0; imageryFailed = 0; }
+    baseMaps[name].addTo(map);
+    document.getElementById('map').classList.toggle('on-imagery', name === SATELLITE);
+    if (basemapButton) basemapButton.title = 'החלף ל: ' + (name === LIGHT ? SATELLITE : LIGHT);
+    updateImageryDetail();
+}
 
 // Create toggle button for basemap with layers icon
 const basemapToggle = L.control({ position: 'topright' });
@@ -374,23 +537,14 @@ basemapToggle.onAdd = function() {
     btn.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
         <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
     </svg>`;
-    btn.title = 'החלף ל: רחובות';
+    btn.title = 'החלף ל: ' + SATELLITE;
     btn.setAttribute('aria-label', 'החלף סגנון מפה');
+    basemapButton = btn;
 
     L.DomEvent.disableClickPropagation(btn);
 
     btn.onclick = function() {
-        map.removeLayer(baseMaps[currentBasemapName]);
-
-        if (currentBasemapName === 'בהיר') {
-            currentBasemapName = 'רחובות';
-            btn.title = 'החלף ל: בהיר';
-        } else {
-            currentBasemapName = 'בהיר';
-            btn.title = 'החלף ל: רחובות';
-        }
-
-        baseMaps[currentBasemapName].addTo(map);
+        showBasemap(currentBasemapName === LIGHT ? SATELLITE : LIGHT);
     };
 
     return btn;
@@ -886,6 +1040,15 @@ function setSearch(text, city) {
     return updateMarkers();
 }
 
+// Empty the search box and show every point again
+function clearSearchBox() {
+    const searchInput = document.getElementById('search-input');
+    if (searchInput) searchInput.value = '';
+    const clearBtn = document.getElementById('search-clear');
+    if (clearBtn) clearBtn.style.display = 'none';
+    return setSearch('', null);
+}
+
 // The markers that the search text and the legend switches leave visible right now
 function visibleMarkerItems() {
     const matches = new Set(searchLocations(allLocations, currentSearch, currentCity));
@@ -1316,6 +1479,10 @@ locateControl.onAdd = function() {
                     }).addTo(map);
                 }
 
+                // "Nearest" means nearest of all points, so a search that is still
+                // in the box is cleared: its filter could hide the nearest point
+                if (currentSearch !== '' || currentCity) clearSearchBox();
+
                 // Frame the user together with the nearest collection point
                 const nearest = findNearestLocation(lat, lng);
                 if (nearest && nearest.distance <= NEAREST_MAX_KM) {
@@ -1599,12 +1766,8 @@ if (clearFiltersBtn) {
             loadLocations();
         } else {
             // Clear the search and switch every legend type back on
-            const searchInput = document.getElementById('search-input');
-            if (searchInput) searchInput.value = '';
-            const clearBtn = document.getElementById('search-clear');
-            if (clearBtn) clearBtn.style.display = 'none';
             Object.keys(visibleTypes).forEach(type => setTypeVisible(type, true));
-            setSearch('', null);
+            clearSearchBox();
         }
     });
 }

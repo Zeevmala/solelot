@@ -7,7 +7,7 @@
 // NOT part of the gate (bash .factory/check.sh): the gate must work offline and
 // without installed packages. This script needs
 //   - Playwright, installed outside this repository (npm i -g playwright, or NODE_PATH)
-//   - network access to tile.openstreetmap.org (map tiles)
+//   - network access to tile.openstreetmap.org and server.arcgisonline.com (map tiles)
 // It starts its own small web server for the folder, prints one "ok" or "FAIL"
 // line per check and exits with 1 if any check failed.
 //
@@ -169,13 +169,91 @@ check('plain load: no console errors, tiles load with crossorigin, MAI credit sh
     const tiles = await tileState();
     await page.click('.basemap-toggle-btn'); // the second basemap is a separate tile layer
     const tiles2 = await tileState();
+    const creditText2 = await page.evaluate(() => document.querySelector('.leaflet-control-attribution').textContent);
+    const sources2 = await page.evaluate(() => [...new Set([...document.querySelectorAll('img.leaflet-tile')].map(i => new URL(i.src).hostname))]);
+    const title2 = await page.evaluate(() => document.querySelector('.basemap-toggle-btn').title);
+    await page.click('.basemap-toggle-btn'); // and back to the first
+    await tileState();
     const credit = await page.evaluate(() => [...document.querySelectorAll('.leaflet-control-attribution a')].map(a => a.textContent.trim() + '|' + a.href));
+    const title1 = await page.evaluate(() => document.querySelector('.basemap-toggle-btn').title);
     await context.close();
     expect(problems.length === 0, 'problems on plain load: ' + problems.join(' ; '));
     expect(tiles.n > 0 && tiles.cors === tiles.n && tiles.loaded === tiles.n, 'tiles of the first basemap: ' + JSON.stringify(tiles));
     expect(tiles2.n > 0 && tiles2.cors === tiles2.n && tiles2.loaded === tiles2.n, 'tiles of the second basemap: ' + JSON.stringify(tiles2));
     expect(credit.includes('נתונים: תאגיד מ.א.י|https://mai.org.il/'), 'no MAI credit link in the attribution: ' + credit.join(', '));
     expect(credit.some(c => c.startsWith('OpenStreetMap|')), 'no OpenStreetMap credit');
+    expect(sources2.includes('server.arcgisonline.com'), 'the second basemap is not the satellite picture: ' + sources2.join(', '));
+    expect(creditText2.includes('Esri') && creditText2.includes('Vantor') && creditText2.includes('מ.א.י') && !creditText2.includes('OpenStreetMap'),
+        'credit on the satellite picture: ' + creditText2);
+    expect(title2 === 'החלף ל: בהיר' && title1 === 'החלף ל: לוויין', `button titles: "${title2}" on satellite, "${title1}" on light`);
+});
+
+// What the satellite layer shows at the deepest zoom over one place
+async function satelliteAt(lat, lng, panBy) {
+    const { context, page, problems } = await openApp();
+    await page.click('.basemap-toggle-btn');
+    await page.evaluate(([la, ln]) => map.setView([la, ln], 19, { animate: false }), [lat, lng]);
+    await mapSettled(page);
+    if (panBy) { // move far enough to leave the area that was asked about
+        await page.waitForTimeout(2500);
+        await page.evaluate(by => map.panBy(by, { animate: false }), panBy);
+        await mapSettled(page);
+    }
+    await page.waitForTimeout(2500); // the tile map question, then the redraw
+    await page.waitForFunction(() => { const t = [...document.querySelectorAll('img.leaflet-tile')]; return t.length > 0 && t.every(i => i.complete); }, null, { timeout: 20000 });
+    const state = await page.evaluate(async () => {
+        const every = [...document.querySelectorAll('img.leaflet-tile')].map(i => i.src);
+        const tiles = every.filter(src => src.includes('World_Imagery'));
+        const sizes = await Promise.all(tiles.map(async src => (await (await fetch(src)).blob()).size));
+        return {
+            zooms: [...new Set(tiles.map(src => Number(src.split('/tile/')[1].split('/')[0])))].sort(),
+            count: tiles.length,
+            placeholders: sizes.filter(size => size === 2521).length, // the grey "Map data not yet available" picture
+            small: sizes.filter(size => size < 1000).length + every.filter(src => src.startsWith('data:')).length, // empty squares
+            native: baseMaps['לוויין'].options.maxNativeZoom
+        };
+    });
+    await context.close();
+    return { state, problems };
+}
+
+check('satellite at the deepest zoom, where zoom 19 exists (Tel Aviv): real zoom 19 tiles', async () => {
+    const { state, problems } = await satelliteAt(32.0775, 34.7745);
+    expect(problems.length === 0, 'problems: ' + problems.join(' ; '));
+    expect(state.native === 19 && state.zooms.join() === '19' && state.count > 0, 'expected zoom 19 tiles only: ' + JSON.stringify(state));
+    expect(state.placeholders === 0 && state.small === 0, 'grey or empty tiles shown: ' + JSON.stringify(state));
+});
+
+check('satellite at zoom 19, after a long pan inside the covered area: still real zoom 19 tiles, no empty squares', async () => {
+    const { state, problems } = await satelliteAt(32.0775, 34.7745, [2600, 1700]);
+    expect(problems.length === 0, 'problems: ' + problems.join(' ; '));
+    expect(state.native === 19 && state.zooms.join() === '19' && state.count > 0, 'expected zoom 19 tiles only: ' + JSON.stringify(state));
+    expect(state.placeholders === 0 && state.small === 0, 'grey or empty tiles shown: ' + JSON.stringify(state));
+});
+
+check('satellite at the deepest zoom, where zoom 19 does not exist: zoom 18 tiles, no grey "no data" picture', async () => {
+    // Tile column 312970, row 213080 of zoom 19: the tile map said 0 there on 2026-12-02
+    const { state, problems } = await satelliteAt(31.9006, 34.8998);
+    expect(problems.length === 0, 'problems: ' + problems.join(' ; '));
+    expect(state.native === 18 && state.zooms.join() === '18' && state.count > 0, 'expected zoom 18 tiles only: ' + JSON.stringify(state));
+    expect(state.placeholders === 0 && state.small === 0, 'grey or empty tiles shown: ' + JSON.stringify(state));
+});
+
+check('satellite picture that cannot be loaded: the map goes back to the light basemap and says so', async () => {
+    const { context, page } = await openPage();
+    await context.route('**/World_Imagery/MapServer/tile/**', route => route.abort());
+    await page.goto(server.base);
+    await dataLoaded(page);
+    await page.click('.basemap-toggle-btn');
+    await page.waitForTimeout(1500);
+    const state = await page.evaluate(() => ({
+        name: currentBasemapName,
+        note: document.getElementById('notification').textContent,
+        hosts: [...new Set([...document.querySelectorAll('img.leaflet-tile')].map(i => new URL(i.src).hostname))]
+    }));
+    await context.close();
+    expect(state.name === 'בהיר' && state.hosts.join() === 'tile.openstreetmap.org', 'not back on the light map: ' + JSON.stringify(state));
+    expect(state.note === 'צילום הלוויין לא זמין כרגע', 'no notice: ' + state.note);
 });
 
 check('picking a city suggestion shows only that city', async () => {
@@ -241,6 +319,29 @@ check('the map follows the text in the box (typing wait, clear, pick)', async ()
     s = await shown(page);
     await context.close();
     expect(s.box === '' && s.count === s.total, `location picked inside the typing wait: box "${s.box}", ${s.count} of ${s.total} shown`);
+});
+
+check('"nearest" clears the search first, so the nearest point is on the map', async () => {
+    const { context, page } = await openApp({ geolocation: TEL_AVIV, permissions: ['geolocation'] });
+    await type(page, 'חיפה'); await settle(page);
+    const before = await shown(page);
+    expect(before.count > 0 && before.count < before.total, `the search did not filter the map: ${before.count} of ${before.total}`);
+    await page.mouse.click(640, 600); // leave the search box, as a tap on the map would
+    await page.click('.locate-btn');
+    const ok = await page.waitForFunction(() => document.getElementById('notification').textContent.startsWith('הנקודה הקרובה:'), null, { timeout: 15000 }).then(() => true, () => false);
+    const toast = await page.textContent('#notification');
+    await mapSettled(page);
+    const after = await shown(page);
+    const nearestShown = await page.evaluate(([lat, lng]) => {
+        const nearest = findNearestLocation(lat, lng).location;
+        const onMap = new Set(markerCluster.getLayers());
+        return allMarkers.some(item => item.location === nearest && onMap.has(item.marker));
+    }, [TEL_AVIV.latitude, TEL_AVIV.longitude]);
+    const clearButton = await page.evaluate(() => document.getElementById('search-clear').style.display);
+    await context.close();
+    expect(ok, 'no "nearest" toast: ' + toast);
+    expect(after.box === '' && clearButton === 'none', `the search box still says "${after.box}" (clear button: ${clearButton})`);
+    expect(after.count === after.total && nearestShown, `after "nearest": ${after.count} of ${after.total} shown, nearest point on the map: ${nearestShown}`);
 });
 
 check('?action=nearest waits for the data, then shows the nearest point', async () => {

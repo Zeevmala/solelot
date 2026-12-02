@@ -1,5 +1,5 @@
 // Service Worker for Battery Recycling Map
-const STATIC_CACHE = 'static-v41';
+const STATIC_CACHE = 'static-v42';
 const TILES_CACHE = 'tiles-v2';
 // The tile cache never holds more than TILE_LIMIT tiles. The cache itself is
 // counted, not a number kept here: the browser stops and restarts this worker
@@ -109,6 +109,10 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
+    // Anything else from another site (the satellite "tile map" question) goes
+    // straight to the network and is never stored with the app's own files
+    if (url.origin !== self.location.origin) return;
+
     // Handle API/data requests (network first)
     if (url.pathname.includes('locations.json')) {
         event.respondWith(handleDataRequest(event.request));
@@ -119,9 +123,14 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(handleStaticRequest(event.request));
 });
 
+const IMAGERY_HOST = 'server.arcgisonline.com';
+
 // Check if request is for map tiles
 function isTileRequest(url) {
-    return url.hostname === 'tile.openstreetmap.org';
+    if (url.hostname === 'tile.openstreetmap.org') return true;
+    // The satellite picture. Only its tiles: the same server also answers the
+    // "tile map" question (JSON), which is not a tile.
+    return url.hostname === IMAGERY_HOST && url.pathname.includes('/tile/');
 }
 
 // Handle tile requests - cache with size limit
@@ -163,6 +172,9 @@ async function handleTileRequest(request) {
         return networkResponse;
     } catch (error) {
         console.log('Tile fetch failed:', error);
+        // A missing satellite tile must look like a failure, so the page can go
+        // back to the light map. A missing street tile is drawn as an empty square.
+        if (new URL(request.url).hostname === IMAGERY_HOST) return Response.error();
         return new Response(TRANSPARENT_PIXEL, {
             status: 200,
             headers: { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' }

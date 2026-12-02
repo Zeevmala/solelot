@@ -45,7 +45,15 @@ The colour street map (רחובות) is removed. It is the same map as בהיר 
 4. When the view moves to a block that is not known to be covered, the layer goes back to 18 first, then step 2 runs again. Answers are remembered for the visit.
 5. No answer, a failed request, or a block with any 0 means zoom 18.
 
-This is why the grey picture cannot appear: zoom 19 is requested only after the service has said it exists for the whole view. The decision is a pure function (`nativeZoomFor(data)`: 19 if the list is non-empty and all 1, else 18), so it is tested without a network.
+This is why the grey picture cannot appear: zoom 19 is requested only after the service has said it exists for the whole view.
+
+### Found while building (2026-12-02)
+
+- The tile map answers for one block of 128 by 128 tiles at a time and silently cuts off the part of a request that crosses a block edge (a request for 64 columns came back with 44). The app therefore splits its question at those edges and reads the area each answer says it covers; a tile no answer speaks about counts as missing.
+- The question covers the view and half a screen around it, so a short pan needs no new question. If that larger area is not fully covered but the view is, the view alone is confirmed.
+- The layer has a second guard: it never builds the address of a zoom 19 tile that is outside a confirmed area (it draws an empty square). A pan out of a confirmed area shows empty squares at the edge until the map stops, never the grey picture.
+- Leaflet 1.9.4's `redraw()` keeps the tile numbering of the old zoom after `maxNativeZoom` changes. The layer is taken off the map and put back instead. See `docs/brain/lessons/2026-12-02-issue-0.md`.
+- The decision is made by pure functions (`imageryTileRect`, `imageryBlocks`, `imageryCovers`, `rectInside`), tested in `test.html` without a network. They replace the single `nativeZoomFor` this document first named.
 
 ## Slices (tickets)
 
@@ -63,7 +71,7 @@ Must come first: imagery tiles are about ten times the size of street tiles.
 
 - `baseMaps` is `בהיר` and `לוויין`. The button's title is built from the names, not written twice by hand.
 - The satellite layer has no `basemap-light` class (that class greys the picture), sets `crossOrigin`, and shows the Esri credit. The MAI credit stays on both.
-- Zoom 19 as described above. `nativeZoomFor` is added to `app.js` and copied to `test.html`; the test is written first and fails first.
+- Zoom 19 as described above. The pure functions are added to `app.js` and copied to `test.html`; the test is written first and fails first.
 - `index.html`: `connect-src` gains `https://server.arcgisonline.com` so the page may ask the tile map. Load the page and read the console after the change.
 - `sw.js`: imagery tiles (`server.arcgisonline.com`, path contains `/tile/`) go through the tile cache. The tile map request is not a tile: it is not cached there and never answered with the blank picture.
 - Fallback: if imagery tiles fail to load, the map returns to בהיר and shows one notice in Hebrew.
