@@ -12,7 +12,8 @@
 - **CSS** - Styling and responsive layout
 - **JavaScript** - Interactivity and map logic
 - **Leaflet.js** - Open-source map library (free, no API key needed)
-- **OpenStreetMap** - Light basemap (default, desaturated OSM tiles), with streets option
+- **OpenStreetMap** - Light basemap (default, desaturated OSM tiles)
+- **Esri World Imagery** - Satellite basemap, with street names over it
 
 ## Milestones
 
@@ -46,7 +47,7 @@
 - [x] Service worker for offline support
 - [x] PWA manifest (installable)
 - [x] Marker clustering for ~3,600 locations
-- [x] Multiple basemap options (light, streets)
+- [x] Two basemaps (light, satellite)
 
 ### M6: Accessibility & Security ✅
 - [x] ARIA labels and keyboard navigation

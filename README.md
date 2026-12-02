@@ -13,7 +13,7 @@ Live site: [zeevmala.github.io/solelot](https://zeevmala.github.io/solelot/)
 - **Search**: by name, address or city, with suggestions.
 - **Nearest point**: the locate button frames you together with the closest collection point and shows distances.
 - **Navigation**: Google Maps and Waze links on every point.
-- **Basemaps**: OpenStreetMap standard tiles, and a light style (the same tiles, desaturated in CSS).
+- **Basemaps**: a light style (OpenStreetMap tiles, desaturated in CSS) and a satellite picture (Esri World Imagery, with Esri's street names over it).
 - **PWA**: installable. After the first visit the page and the points load offline.
 - **Accessibility**: keyboard navigation and ARIA labels.
 - **Phones**: the detail panel becomes a bottom sheet on small screens.
@@ -26,7 +26,7 @@ Opening hours are not shown: the source has none (see [Data](#data)).
 |---|---|
 | **Frontend** | HTML, CSS, JavaScript. No framework, no build step, no npm |
 | **Maps** | [Leaflet](https://leafletjs.com/) 1.9.4 and [Leaflet.markercluster](https://github.com/Leaflet/Leaflet.markercluster) 1.5.3, served from `vendor/` in this repository |
-| **Tiles** | [OpenStreetMap](https://www.openstreetmap.org/) standard tiles |
+| **Tiles** | [OpenStreetMap](https://www.openstreetmap.org/) standard tiles; Esri World Imagery and World Transportation for the satellite basemap |
 | **Design system** | Cartowolf tokens and self-hosted IBM Plex fonts (`cartowolf/`) |
 | **Hosting** | GitHub Pages, under `/solelot/` |
 | **PWA** | Service worker and web app manifest |
@@ -132,6 +132,7 @@ node validate_data.js  # must end with ALL CHECKS PASSED
 
 - **Location data**: the public map of the MAI corporation ([mai.org.il](https://mai.org.il)). The data is not covered by this repository's MIT licence.
 - **Map data and tiles**: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
+- **Satellite picture and its street names**: Esri, Vantor, Earthstar Geographics, HERE, Garmin, © OpenStreetMap contributors, and the GIS User Community. The tiles come from Esri's keyless address; Esri's terms for that use are not clear, and the owner accepted the risk on 2026-12-02 (see `docs/brain/DECISIONS.md`).
 - **Map library**: [Leaflet](https://leafletjs.com/) and [Leaflet.markercluster](https://github.com/Leaflet/Leaflet.markercluster).
 - **Fonts**: IBM Plex Sans, IBM Plex Sans Hebrew and IBM Plex Mono, under the SIL Open Font License 1.1 (`cartowolf/fonts/LICENSE.txt`).
 

@@ -14,7 +14,7 @@ HTML, CSS, JavaScript + Leaflet.js for maps
 - **Facilities**: none shown. Batte-Re and RE-CAR were added and then removed at the owner's request (Nov 2026). `facilities.json` is empty; the app still supports the type
 
 ## Current Features
-- Interactive Leaflet map centered on Israel (OSM tiles; light = CSS-desaturated default — CARTO now requires an API key)
+- Interactive Leaflet map centered on Israel. Default basemap: OSM tiles, greyed in CSS (CARTO now requires an API key). Second basemap: a satellite picture (Esri World Imagery, keyless address) with Esri's street names drawn over it from zoom 13
 - Custom SVG pin markers: green battery pin = collection point, orange factory pin = recycling facility (different shape AND colour)
 - Marker clustering for collection points (green ring around a white disc, size grows with count); facilities are never clustered
 - Legend (bottom right) that also works as an on/off filter per type — shown only when the data has both types, so it is hidden while there are no facilities
@@ -26,7 +26,7 @@ HTML, CSS, JavaScript + Leaflet.js for maps
 - "Report a problem" link in popups/sidebar (Google Form)
 - Empty state with clear/retry when search has no results
 - PWA support (installable, offline via service worker)
-- Multiple basemap options (light, streets)
+- Two basemaps behind the layers button: בהיר (light) and לוויין (satellite). Design: `docs/designs/satellite-basemap.md`
 - Accessibility (ARIA labels, keyboard navigation, skip links)
 - Open Graph + Twitter Card meta tags for social sharing
 - XSS protection (HTML escaping on all location data)
@@ -139,6 +139,7 @@ HTML, CSS, JavaScript + Leaflet.js for maps
 - Do NOT edit `locations.json` by hand — it is overwritten by `scraper.js`. Put manual fixes in `data_overrides.json` and facilities in `facilities.json`.
 - Do NOT use `escapeHtml()` with `setAttribute()` / `textContent` — those take plain text. Escape only when building HTML strings.
 - Do NOT ship a CSP change or an `sw.js` change without loading the page and checking the console for a service worker error.
+- Do NOT pass a `--cw-shadow-*` token to `drop-shadow()`: the tokens have four lengths (for `box-shadow`), `drop-shadow()` takes three, and the browser drops the whole line without a word.
 - Do NOT add `<defs>`/gradients/filters with `id`s inside marker SVGs — the SVG is repeated per marker, which repeats the ids.
 
 ### Testing Notes
@@ -189,7 +190,8 @@ Slightly under 44px touch target. Consider increasing to 44px.
 - **Search**: Full scan (7 string ops × ~4,200 markers) per debounce tick. Fine at 4K. At 10K+, pre-build a `Map<city, locations[]>` index.
 - **Markers**: ~4,200 markers × 2–3 event listeners each. Marker SVGs are flat (no per-marker gradients/filters). Fine at 4K. At 10K+, switch to virtual markers (create on `moveend` for visible bounds only).
 - **Clustering**: `chunkedLoading: true` + zoom-dependent `maxClusterRadius` (70 / 55 / 40 px) handles 4K well. Zoom 7→10 in ~133ms, zoom 10→14 in ~365ms. No action needed.
-- **Tiles**: 200-tile cache cap with cleanup every 20 puts. Adequate. At high zoom/pan frequency, reduce cleanup interval to 10.
+- **Tiles**: 200-tile cache cap. The service worker counts the cache itself on the first new tile after it starts and every 20 tiles after that (a counter in memory restarts with the worker; the cache once reached 383). Street tiles, satellite tiles and street-name tiles share the one cache.
+- **Satellite zoom 19**: exists in some places only. The app asks Esri's tile map and uses zoom 19 only when every tile in view is confirmed; elsewhere zoom 18 is stretched. Do NOT call `layer.redraw()` after changing `maxNativeZoom` (Leaflet 1.9.4 keeps the old zoom's tile numbering) — use `redrawImagery()`.
 
 <!-- factory:start -->
 ## Factory
