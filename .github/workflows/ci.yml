@@ -1,0 +1,33 @@
+name: CI
+
+# Runs the gate on every pull request and on every push to master, so a commit
+# that fails it is visible before it is deployed. Make "gate" a required check
+# on master and only gated commits reach production.
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # step 9 of the gate compares with origin/master
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .factory/node-version
+      - name: Gate
+        run: bash .factory/check.sh
