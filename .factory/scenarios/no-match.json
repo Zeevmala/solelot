@@ -1,0 +1,30 @@
+{
+  "schema": "factory-drive/1",
+  "name": "no-match",
+  "description": "A search that matches nothing shows the empty panel with what to type; its clear button brings every point back.",
+  "kind": "regression",
+  "viewport": "desktop",
+  "locale": "he-IL",
+  "timezone": "Asia/Jerusalem",
+  "seed": 3,
+  "clock": { "at": "2026-12-15T08:00:00Z", "mode": "manual" },
+  "network": { "fixtures": { "https://tile.openstreetmap.org/**": "osm-tile.png" } },
+  "steps": [
+    { "wait": ".leaflet-container" },
+    { "expect": { "selector": "#loading-text", "text": "^טוען \\d+ נקודות איסוף" }, "timeout": 30000 },
+    { "tick": 1000 },
+    { "wait": { "selector": "#loading-overlay", "state": "hidden" } },
+    { "fill": ["#search-input", "zzzzqqqq"] },
+    { "tick": 700, "note": "longer than the 300 ms typing wait" },
+    { "press": ["#search-input", "Escape"], "note": "closes the suggestion list" },
+    { "wait": "#empty-state" },
+    { "expect": { "selector": "#empty-state h3", "text": "^לא נמצאו נקודות איסוף$" } },
+    { "expect": { "selector": "#empty-state p", "text": "^אפשר לחפש עיר, רחוב או שם של חנות$" } },
+    { "expect": { "selector": "#clear-filters", "text": "^ניקוי החיפוש$" } },
+    { "screenshot": "empty" },
+    { "click": "#clear-filters" },
+    { "tick": 1500 },
+    { "wait": { "selector": "#empty-state", "state": "hidden" } },
+    { "expect": { "selector": ".marker-cluster", "count": { "gte": 2 } } }
+  ]
+}
