@@ -1,6 +1,6 @@
 # Teams
 
-Six team leads and one orchestrator work on this project. They are a layer on top of the factory, not a second process: the factory still has only two roles that change or judge code, **build** and **review**, and one build runs at a time.
+Six team leads, a project manager and one orchestrator work on this project. They are a layer on top of the factory, not a second process: the factory still has only two roles that change or judge code, **build** and **review**, and one build runs at a time.
 
 A lead is a specialist view. It audits its area, writes tickets, and reviews diffs that touch its files. It becomes a builder only when the orchestrator hands it one ticket.
 
@@ -14,6 +14,7 @@ A lead is a specialist view. It audits its area, writes tickets, and reviews dif
 | `data-pipeline-lead` | Data 1, engineering | `scraper.js`, `test-scraper.js`, `facilities.json` | every change to `locations.json` |
 | `data-quality-lead` | Data 2, analysis | attribute checks in `validate_data.js`, `city` entries in `data_overrides.json` | names, addresses and cities users will read |
 | `spatial-data-lead` | Data 3, spatial data science | position checks in `validate_data.js`, `exclude` entries in `data_overrides.json` | anything that measures distance or places a point |
+| `project-manager` | Project management | the milestone, the release gate, the critical path, the owner's questions, the "Road to production" issue (`pm-report`) | nothing: it reads every lead's evidence and the results of `.factory/evals.sh`, and builds nothing |
 
 Nobody edits `cartowolf/tokens.css` (it is copied from the factory) or `locations.json` (it is written by `scraper.js`).
 
@@ -56,6 +57,14 @@ The orchestrator is the main Claude Code session (or you). It does four things:
 2. Merges the reports into one ordered ticket list, and settles disagreements between leads by the factory's `PRINCIPLES.md` (correctness before performance; small and boring beats clever).
 3. Runs builds one at a time, runs the gate itself after each one, and does not trust a builder's summary.
 4. Hands each finished diff to a fresh reviewer, then reports to the person who merges.
+
+## The project manager
+
+The project manager (`.claude/agents/project-manager.md`, and the factory's daily `pm` run) judges; it never builds, never labels a ticket `ready-for-agent` and never merges. Once a day it does three things:
+
+1. Runs the gate and `.factory/evals.sh` and judges the project against the release gate in the factory's `brain/playbooks/pm.md`, each item with evidence.
+2. Updates the one open issue labelled `pm-report`, "Road to production": the milestone, the critical path, what is stuck, and at most five questions for the owner. It may file up to three tickets labelled `proposal`.
+3. Reads the evidence by department. Eval ids start with the department: `dev` (web-app-lead), `site` (web-platform-lead), `data` (data-pipeline-lead, data-quality-lead), `geo` (spatial-data-lead), `design` (carto-ux-lead), `qa` (the factory's review run), `pm` (itself).
 
 ## Report shape (audit)
 
