@@ -805,7 +805,7 @@ function createSidebarContent(location) {
             <a href="${googleMapsUrl}" target="_blank" rel="noopener noreferrer" class="sidebar-nav-btn google">ניווט ב-Google Maps</a>
         </div>
 
-        <div class="feedback-row">
+        <div class="feedback-row" data-factory-skip>
             <button type="button" class="feedback-btn like-btn" data-like-id="${location.id}" data-confirm-url="${escapeHtml(getConfirmUrl(location))}" aria-label="הנקודה קיימת - אישור בטופס">
                 ${thumbsUpSvg}<span>הנקודה קיימת</span>
             </button>

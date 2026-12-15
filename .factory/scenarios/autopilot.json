@@ -1,0 +1,23 @@
+{
+  "schema": "factory-drive/1",
+  "name": "autopilot",
+  "description": "Twenty seeded presses on a phone in Tel Aviv (map buttons, clusters, pins, the locate button and the details sheet); nothing may throw or log an error. The report buttons, which open a Google form, are skipped.",
+  "kind": "regression",
+  "viewport": "phone",
+  "locale": "he-IL",
+  "timezone": "Asia/Jerusalem",
+  "seed": 11,
+  "clock": { "at": "2026-12-15T08:00:00Z", "mode": "manual" },
+  "geolocation": { "latitude": 32.0853, "longitude": 34.7818, "accuracy": 30 },
+  "network": { "fixtures": { "https://tile.openstreetmap.org/**": "osm-tile.png" } },
+  "steps": [
+    { "wait": ".leaflet-container" },
+    { "expect": { "selector": "#loading-text", "text": "^טוען \\d+ נקודות איסוף" }, "timeout": 30000 },
+    { "tick": 1000 },
+    { "wait": { "selector": "#loading-overlay", "state": "hidden" } },
+    { "autopilot": { "actions": 20, "settle": 400 } },
+    { "tick": 2000 },
+    { "expect": ".leaflet-container" },
+    { "expect": "#search-input" }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "schema": "factory-drive/1",
+  "name": "first-screen",
+  "description": "On a phone the map of Israel draws with its tiles and clusters, the loading screen goes away, and the search box, locate button, map buttons and the MAI and OpenStreetMap credits are there.",
+  "kind": "regression",
+  "viewport": "phone",
+  "locale": "he-IL",
+  "timezone": "Asia/Jerusalem",
+  "seed": 1,
+  "clock": { "at": "2026-12-15T08:00:00Z", "mode": "manual" },
+  "network": { "fixtures": { "https://tile.openstreetmap.org/**": "osm-tile.png" } },
+  "steps": [
+    { "wait": ".leaflet-container" },
+    { "expect": { "selector": "#loading-text", "text": "^טוען \\d+ נקודות איסוף" }, "timeout": 30000, "note": "locations.json has arrived and the pins are built" },
+    { "tick": 1000, "note": "the loading screen fades out on two timers (300 and 400 ms)" },
+    { "wait": { "selector": "#loading-overlay", "state": "hidden" } },
+    { "wait": { "selector": "#empty-state", "state": "hidden" } },
+    { "expect": "#search-input" },
+    { "expect": "role=button[name='הנקודה הקרובה אליי']" },
+    { "expect": ".basemap-toggle-btn" },
+    { "expect": ".leaflet-control-zoom-in" },
+    { "expect": { "selector": ".marker-cluster", "count": { "gte": 2 } } },
+    { "expect": { "selector": "img.leaflet-tile-loaded", "count": { "gte": 1 } } },
+    { "expect": { "selector": ".leaflet-control-attribution", "text": "נתונים: תאגיד מ\\.א\\.י.*OpenStreetMap" } },
+    { "tick": 1000, "note": "tiles fade in by animation frames" },
+    { "screenshot": "israel" }
+  ]
+}
