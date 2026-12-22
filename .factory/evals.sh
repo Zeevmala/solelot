@@ -108,4 +108,8 @@ node "$E/budget-check.mjs" --id site.bundle-budget --dir . --ext .js,.css --max-
 # Every path in the site is relative, so it is served from the root here.
 node "$E/page-check.mjs" --dir . --base / --prefix design.home --wait-for '#map'
 
+# The owner's scenarios: the app driven with a fixed seed, clock and position (factory evals/DRIVE.md).
+# The site is the repository root; OpenStreetMap tiles come from a fixture in .factory/scenarios, so no network.
+[ -d .factory/scenarios ] && node "$E/drive.mjs" --dir . --base / --scenarios .factory/scenarios --repeat 2
+
 exit 0
